@@ -22,8 +22,11 @@ widgets), `win.rs` (Windows shell), `fsops.rs` (files), `lang.rs` (language),
 2. Double-click `build.bat` (or run `cargo build --release` in this folder)
 3. Your program is `target\release\explorust.exe` - copy it anywhere, no installer needed.
 
-No Rust on your PC? Push this folder to a GitHub repository: the workflow in
-`.github/workflows/build-windows.yml` builds the .exe for you (Actions tab -> artifact).
+No Rust on your PC? Download `explorust.exe` from the
+[releases](https://github.com/Kona2308/explorust/releases).
+
+To publish a new version, change `version` in `Cargo.toml` and `RELEASE_NOTES.md`, then push a tag
+such as `v0.2.0`: GitHub builds the .exe and creates the release.
 
 ## Keys
 

@@ -2,15 +2,38 @@ name: build-windows
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release
+      - run: cargo build --release --locked
       - uses: actions/upload-artifact@v4
         with:
           name: explorust-windows
           path: target/release/explorust.exe
+          if-no-files-found: error
+
+  # A tag such as v0.1.0 publishes the .exe as a release
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: explorust-windows
+      - run: sha256sum explorust.exe > explorust.exe.sha256
+      - run: >
+          gh release create "$GITHUB_REF_NAME" explorust.exe explorust.exe.sha256
+          --verify-tag --title "Explorust ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md
+        env:
+          GH_TOKEN: ${{ github.token }}
