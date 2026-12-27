@@ -11,6 +11,7 @@ It belongs to Microsoft and is not part of this repository. Explorust is not a M
 
 Source: `main.rs` (state, commands, keys), `view.rs` (window layout), `theme.rs` (colours, fonts,
 widgets), `win.rs` (Windows shell), `fsops.rs` (files), `lang.rs` (language),
+`standard.rs` (opening folders and Win+E with Explorust),
 `exchange.rs` (clipboard, drag & drop with other programs), `dnd.rs` (dragging inside the window),
 `search.rs` (search), `lan.rs` (encrypted transfer between PCs), `lan_ui.rs` (its window).
 
@@ -27,6 +28,16 @@ No Rust on your PC? Download `explorust.exe` from the
 
 To publish a new version, change `version` in `Cargo.toml` and `RELEASE_NOTES.md`, then push a tag
 such as `v1.1.0`: GitHub builds the .exe and creates the release.
+
+## Use it instead of the File Explorer
+
+Click `...` in the toolbar and turn on "Use as default file explorer". Folders and drives that
+you open on the desktop or in other programs, and Win+E, then start Explorust. The same entry turns it
+off again. It only changes settings of your own user account and needs no administrator rights.
+
+Windows remembers where `explorust.exe` is: put it in its final place first. If you move it, turn the
+entry on again there; before deleting it, turn the entry off. The taskbar, the desktop, special places such as
+the Recycle Bin, and programs that start `explorer.exe` themselves ("Show in folder") still use the File Explorer.
 
 ## Keys
 

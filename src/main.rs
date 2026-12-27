@@ -7,6 +7,7 @@ mod lan;
 mod lan_ui;
 mod lang;
 mod search;
+mod standard;
 mod theme;
 #[cfg(test)]
 mod ui_tests;
@@ -64,6 +65,8 @@ enum Cmd {
     OpenNetwork,
     /// Window for sending files to another PC
     Lan,
+    /// open folders and Win+E with this program
+    Standard(bool),
     Toggle(PathBuf),
     ClearSelection,
     Open(PathBuf),
@@ -180,9 +183,13 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let mut app = Self::build(&cc.egui_ctx, win::style_title_bar(cc));
         // "explorust.exe <folder>" opens that folder
-        if let Some(p) = std::env::args_os().nth(1).map(PathBuf::from).filter(|p| p.is_dir()) {
+        if let Some(p) = std::env::args_os().nth(1).map(PathBuf::from).and_then(standard::folder_arg) {
             app.go(Location::Dir(p));
             app.back.clear();
+        }
+        // Windows starts us inside the folder, which could then not be deleted or renamed
+        if let Some(dir) = std::env::var_os("SystemRoot") {
+            let _ = std::env::set_current_dir(dir);
         }
         app
     }
@@ -853,6 +860,13 @@ impl App {
                 }
             }
             Cmd::Lan => self.open_lan(),
+            // tests leave the settings of Windows alone
+            Cmd::Standard(on) if self.window != 0 => {
+                if let Err(e) = standard::set(on) {
+                    self.error = Some(e);
+                }
+            }
+            Cmd::Standard(_) => {}
             Cmd::OpenNetwork => {
                 // browsing the network is left to Windows itself
                 if let Err(e) = std::process::Command::new("explorer.exe").arg("shell:NetworkPlacesFolder").spawn() {

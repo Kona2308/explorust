@@ -1,12 +1,13 @@
-Explorust 1.0: a file manager in the style of the Windows 11 File Explorer, written in Rust.
+Explorust 1.1: a file manager in the style of the Windows 11 File Explorer, written in Rust.
 
-- Search in the open folder and everything below it, or on all drives from "This PC"
-- Copy, cut, paste and drag & drop together with other Windows programs
-- Preview, icon views, Quick access, selection rectangle
-- Encrypted file transfer to another PC in the same network, protected by a six-digit code
+**New:** Explorust can be your default file explorer. Click `...` in the toolbar and turn on
+"Use as default file explorer": folders, drives and Win+E then open Explorust. The same entry
+turns it off again. No administrator rights needed.
 
-The program is the same as 0.1.1. Compared with 0.1.0, the search now includes subfolders and
-all drives, and results show their folder.
+- Put `explorust.exe` in its final place before you turn this on. If you move it, turn the entry on again.
+- Turn the entry off before you delete the program, otherwise folders no longer open normally.
+- The desktop, the taskbar, the Recycle Bin and programs that start the File Explorer themselves
+  ("Show in folder") still use the File Explorer.
 
 **Download `explorust.exe` and start it.** No installer and no extra files needed. For Windows, 64-bit.
 To update, replace the old file.

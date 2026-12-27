@@ -298,6 +298,11 @@ impl App {
                     if menu_item(ui, glyph::INFO, tr("Properties", "Eigenschaften"), "", true) {
                         self.cmds.push(Cmd::Properties);
                     }
+                    menu_sep(ui);
+                    let on = crate::standard::active();
+                    if menu_check(ui, on, tr("Use as default file explorer", "Als Standard-Explorer verwenden")) {
+                        self.cmds.push(Cmd::Standard(!on));
+                    }
                 });
                 tool_icon(&p, r.center(), Tool::More, true);
             });
