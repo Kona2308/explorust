@@ -12,7 +12,7 @@ It belongs to Microsoft and is not part of this repository. Explorust is not a M
 Source: `main.rs` (state, commands, keys), `view.rs` (window layout), `theme.rs` (colours, fonts,
 widgets), `win.rs` (Windows shell), `fsops.rs` (files), `lang.rs` (language),
 `exchange.rs` (clipboard, drag & drop with other programs), `dnd.rs` (dragging inside the window),
-`lan.rs` (encrypted transfer between PCs), `lan_ui.rs` (its window).
+`search.rs` (search), `lan.rs` (encrypted transfer between PCs), `lan_ui.rs` (its window).
 
 ## Build the .exe
 
@@ -33,6 +33,11 @@ such as `v0.2.0`: GitHub builds the .exe and creates the release.
 Alt+Left/Right back/forward, Alt+Up or Backspace up, Ctrl+L or Alt+D edit path, F5 refresh,
 F2 rename, Delete (to Recycle Bin), Ctrl+C / Ctrl+X / Ctrl+V, Ctrl+A, Ctrl+Shift+N new folder,
 Enter open, arrows / Home / End move, Shift extends, Ctrl+click multi-select, right-click menus.
+
+## Search
+
+The search field looks in the open folder and everything below it, on "This PC" on all drives.
+`*` and `?` are wildcards (`*.pdf`). Right-click a result to open its folder.
 
 ## Exchanging files
 

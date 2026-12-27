@@ -74,14 +74,14 @@ pub enum SortKey {
 // ---------------------------------------------------------------- listing
 
 #[cfg(windows)]
-fn is_hidden(_path: &Path, meta: &fs::Metadata) -> bool {
+pub fn is_hidden(_path: &Path, meta: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     // FILE_ATTRIBUTE_HIDDEN (0x2) | FILE_ATTRIBUTE_SYSTEM (0x4)
     meta.file_attributes() & 0x6 != 0
 }
 
 #[cfg(not(windows))]
-fn is_hidden(path: &Path, _meta: &fs::Metadata) -> bool {
+pub fn is_hidden(path: &Path, _meta: &fs::Metadata) -> bool {
     path.file_name()
         .map_or(false, |n| n.to_string_lossy().starts_with('.'))
 }
@@ -199,6 +199,34 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 }
 
 /// Sorts entries; folders always come before files.
+/// `query` is in lower case. With * or ? it describes the whole name, otherwise a part of it.
+pub fn name_matches(name: &str, query: &str) -> bool {
+    let name = name.to_lowercase();
+    if !query.contains(['*', '?']) {
+        return name.contains(query);
+    }
+    let (n, q): (Vec<char>, Vec<char>) = (name.chars().collect(), query.chars().collect());
+    let (mut i, mut j) = (0, 0);
+    let mut star = None;
+    while i < n.len() {
+        if j < q.len() && q[j] == '*' {
+            star = Some((i, j));
+            j += 1;
+        } else if j < q.len() && (q[j] == '?' || q[j] == n[i]) {
+            i += 1;
+            j += 1;
+        } else if let Some((si, sj)) = star {
+            // let the last star take one more character
+            star = Some((si + 1, sj));
+            i = si + 1;
+            j = sj + 1;
+        } else {
+            return false;
+        }
+    }
+    q[j..].iter().all(|&c| c == '*')
+}
+
 pub fn sort_entries(v: &mut [Entry], key: SortKey, asc: bool) {
     v.sort_by(|a, b| {
         match (a.is_dir, b.is_dir) {

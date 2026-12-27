@@ -82,8 +82,12 @@ fn row_actions(
     editable: bool,
     draggable: bool,
     last: &Option<PathBuf>,
+    searching: bool,
     cmds: &mut Vec<Cmd>,
 ) {
+    if searching {
+        resp.clone().on_hover_text(e.path.display().to_string());
+    }
     if resp.secondary_clicked() && !sel {
         cmds.push(Cmd::SelectOnly(e.path.clone()));
     }
@@ -133,6 +137,12 @@ fn row_actions(
         }
         if menu_item(ui, glyph::OPEN, tr("Open", "Öffnen"), tr("Enter", "Eingabe"), true) {
             cmds.push(Cmd::Open(e.path.clone()));
+        }
+        if let Some(folder) = e.path.parent().filter(|_| searching) {
+            if menu_item(ui, "", tr("Open file location", "Dateipfad öffnen"), "", true) {
+                cmds.push(Cmd::Go(Location::Dir(folder.to_path_buf())));
+                cmds.push(Cmd::SelectOnly(e.path.clone()));
+            }
         }
         if menu_item(ui, glyph::PATH, tr("Copy as path", "Als Pfad kopieren"), "", true) {
             cmds.push(Cmd::CopyPath);
@@ -266,7 +276,7 @@ impl App {
                 let label = tr("View", "Anzeigen");
                 let r = face_rect(x, label);
                 menu_at(ui, r, "view", true, |ui| self.view_menu(ui));
-                let list = self.view == View::Details && self.loc != Location::ThisPc;
+                let list = self.view == View::Details && self.listing();
                 face(r, if list { Tool::ViewList } else { Tool::ViewIcons }, label, true);
                 x = r.right() + 4.0;
                 separator(x);
@@ -274,7 +284,7 @@ impl App {
                 x += 4.0;
                 let r = Rect::from_min_size(pos2(x, cy - 20.0), vec2(40.0, 40.0));
                 menu_at(ui, r, "more", true, |ui| {
-                    let listed = self.loc != Location::ThisPc;
+                    let listed = self.listing();
                     if menu_item(ui, "", tr("Select all", "Alles auswählen"), tr("Ctrl+A", "Strg+A"), listed) {
                         self.cmds.push(Cmd::SelectAll);
                     }
@@ -610,7 +620,12 @@ impl App {
                 let cy = full.center().y;
                 let mut x = full.left() + 14.0;
                 let busy = if self.jobs.is_empty() && !self.lan.busy() { "" } else { tr("Transferring files…", "Dateien werden übertragen…") };
-                for part in [self.status_text.as_str(), self.status_sel.as_str(), busy] {
+                let search = match &self.finder {
+                    Some(f) if f.limited() => tr("Only the first 5000 results", "Nur die ersten 5000 Treffer"),
+                    Some(f) if f.running => tr("Searching…", "Suche läuft…"),
+                    _ => "",
+                };
+                for part in [self.status_text.as_str(), self.status_sel.as_str(), search, busy] {
                     if part.is_empty() {
                         continue;
                     }
@@ -619,7 +634,7 @@ impl App {
                         .vline(x.round() + 0.5, cy - 6.0..=cy + 6.0, Stroke::new(1.0_f32, TEXT2));
                     x += 11.0;
                 }
-                let details = self.view == View::Details && self.loc != Location::ThisPc;
+                let details = self.view == View::Details && self.listing();
                 for (off, on, tip, view) in [
                     (37.0, details, "Details", View::Details),
                     (15.0, !details, tr("Large icons", "Große Symbole"), View::Large),
@@ -707,7 +722,7 @@ impl App {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(BG))
             .show(ctx, |ui| {
-                if self.loc == Location::ThisPc {
+                if !self.listing() {
                     self.this_pc_ui(ui);
                     return;
                 }
@@ -848,7 +863,9 @@ impl App {
     }
 
     fn empty_message(&self, ui: &mut egui::Ui) {
-        let msg = if self.entries.is_empty() {
+        let msg = if self.finder.as_ref().is_some_and(|f| f.running) {
+            tr("Searching…", "Suche läuft…")
+        } else if self.entries.is_empty() && !self.searching() {
             tr("This folder is empty.", "Dieser Ordner ist leer.")
         } else {
             tr("No items match your search.", "Es wurden keine Suchergebnisse gefunden.")
@@ -875,7 +892,7 @@ impl App {
         let labels = [
             (SortKey::Name, "Name"),
             (SortKey::Modified, tr("Date modified", "Änderungsdatum")),
-            (SortKey::Kind, tr("Type", "Typ")),
+            (SortKey::Kind, if self.searching() { tr("Folder", "Ordner") } else { tr("Type", "Typ") }),
             (SortKey::Size, tr("Size", "Größe")),
         ];
         for (i, (key, label)) in labels.into_iter().enumerate() {
@@ -892,7 +909,8 @@ impl App {
                 let g = if self.sort_asc { glyph::CHEVRON_UP } else { glyph::DOWN };
                 glyph_at(p, pos2(x + w * 0.5, h.top() + 4.0), g, 8.0, MUTED);
             }
-            if resp.clicked() {
+            // the folder column of search results can't be sorted
+            if resp.clicked() && !(key == SortKey::Kind && self.searching()) {
                 self.cmds.push(Cmd::SetSort(key, None));
             }
             let edge = x + w;
@@ -941,9 +959,11 @@ impl App {
             return;
         }
         let row_h = if self.compact { 21.0 } else { 32.0 };
+        let here = self.current_dir().map(|d| d.to_path_buf());
         let icon_px = px(ui, 16.0);
         let cut = self.cut_paths();
         let editable = self.current_dir().is_some();
+        let searching = self.searching();
         let scroll_to = self.scroll_to.take();
         let mut rename = self.rename.take();
         let mut edit = None;
@@ -994,7 +1014,12 @@ impl App {
                     let name_w = cols[0].1 - 56.0;
                     let text_w = text_at(p, left + 52.0, cy, name_w, &e.name, FONT, col);
                     let col = if dim { MUTED } else { TEXT2 };
-                    for (i, text) in [(1, e.date()), (2, e.kind())] {
+                    // search results say where they are; the icon already shows the type
+                    let folder = e.path.parent().filter(|_| searching).map(|f| {
+                        let inside = here.as_deref().and_then(|h| f.strip_prefix(h).ok());
+                        inside.unwrap_or(f).display().to_string()
+                    });
+                    for (i, text) in [(1, e.date()), (2, folder.as_deref().unwrap_or_else(|| e.kind()))] {
                         text_at(p, cols[i].0 + 7.0, cy, cols[i].1 - 12.0, text, FONT, col);
                     }
                     if !e.is_dir {
@@ -1010,7 +1035,7 @@ impl App {
                         .is_some_and(|o| (left + 30.0..=left + 54.0 + text_w).contains(&o.x));
                     let band = !sel && !on_name;
                     *band_start |= band && resp.drag_started_by(egui::PointerButton::Primary);
-                    row_actions(ui, &resp, e, sel, editable, !band, cursor, cmds);
+                    row_actions(ui, &resp, e, sel, editable, !band, cursor, searching, cmds);
                     if let Some(st) = rename.as_mut().filter(|st| st.path == e.path) {
                         let w = (text_width(ui.painter(), &st.text) + 20.0).clamp(60.0, name_w.max(60.0) + 6.0);
                         let r = Rect::from_min_size(pos2(left + 48.0, cy - 10.0), vec2(w, 20.0));
@@ -1040,6 +1065,7 @@ impl App {
         let icon_px = px(ui, icon);
         let cut = self.cut_paths();
         let editable = self.current_dir().is_some();
+        let searching = self.searching();
         let scroll_to = self.scroll_to.take();
         let mut rename = self.rename.take();
         let mut edit = None;
@@ -1107,7 +1133,7 @@ impl App {
                         if toggle.clicked() {
                             cmds.push(Cmd::Toggle(e.path.clone()));
                         }
-                        row_actions(ui, &resp, e, sel, editable, true, cursor, cmds);
+                        row_actions(ui, &resp, e, sel, editable, true, cursor, searching, cmds);
                         if let Some(st) = rename.as_mut().filter(|st| st.path == e.path) {
                             let r = Rect::from_min_size(pos2(rect.left(), ir.bottom() + 2.0), vec2(rect.width(), 20.0));
                             edit = rename_box(ui, r, st);

@@ -6,6 +6,7 @@ mod fsops;
 mod lan;
 mod lan_ui;
 mod lang;
+mod search;
 mod theme;
 #[cfg(test)]
 mod ui_tests;
@@ -122,6 +123,11 @@ struct App {
     visible: Vec<usize>,
     vis_dirty: bool,
     last_search: String,
+    /// Folder content while the list shows search results
+    base: Option<Vec<Entry>>,
+    finder: Option<search::Search>,
+    searched: String,
+    search_again: bool,
     nav_gen: u32,
     crumbs: Vec<(String, Location)>,
     status_text: String,
@@ -245,6 +251,10 @@ impl App {
             visible: vec![],
             vis_dirty: true,
             last_search: String::new(),
+            base: None,
+            finder: None,
+            searched: String::new(),
+            search_again: false,
             nav_gen: 0,
             crumbs: vec![],
             status_text: String::new(),
@@ -318,6 +328,8 @@ impl App {
         self.quick_rx = None;
         if self.loc == Location::Quick {
             self.entries = list;
+            self.base = None;
+            self.search_again = true;
             self.vis_dirty = true;
         }
     }
@@ -389,7 +401,7 @@ impl App {
             self.visible.extend(0..self.entries.len());
         } else {
             for (i, e) in self.entries.iter().enumerate() {
-                if e.name.to_lowercase().contains(&q) {
+                if fsops::name_matches(&e.name, &q) {
                     self.visible.push(i);
                 }
             }
@@ -419,7 +431,7 @@ impl App {
     /// never once per frame.
     fn recompute_status(&mut self) {
         let total = match self.loc {
-            Location::ThisPc => self.known.len() + self.drives.len(),
+            Location::ThisPc if !self.searching() => self.known.len() + self.drives.len(),
             _ => self.visible.len(),
         };
         self.status_text = fsops::fmt_items(total);
@@ -464,6 +476,9 @@ impl App {
                 self.entries = e;
             }
         }
+        // a search goes on with the new content
+        self.base = None;
+        self.search_again = true;
         self.vis_dirty = true;
         Ok(())
     }
@@ -888,6 +903,9 @@ impl App {
                     }
                 }
                 fsops::sort_entries(&mut self.entries, self.sort_key, self.sort_asc);
+                if let Some(base) = &mut self.base {
+                    fsops::sort_entries(base, self.sort_key, self.sort_asc);
+                }
                 self.vis_dirty = true;
             }
         }
@@ -1010,6 +1028,7 @@ impl App {
         self.poll_lan(ctx);
         self.sync_clipboard();
         self.zones.clear();
+        self.update_search();
         if self.vis_dirty || self.search != self.last_search {
             self.recompute_visible();
         }

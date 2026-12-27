@@ -269,3 +269,61 @@ fn ctrl_released_right_after_the_click_still_counts() {
     ui.frames(2);
     assert_eq!(ui.selected(), ["a.txt", "c.txt"]);
 }
+
+#[test]
+fn search_finds_files_in_subfolders() {
+    let mut ui = Ui::new("search");
+    std::fs::create_dir_all(ui.dir.join("Beta/tief/tiefer")).unwrap();
+    std::fs::write(ui.dir.join("Beta/tief/tiefer/Urlaub A.TXT"), "x").unwrap();
+    std::fs::write(ui.dir.join("Beta/anderes.pdf"), "x").unwrap();
+    let shown = |ui: &mut Ui, query: &str| {
+        ui.app.search = query.into();
+        ui.frames(1);
+        for _ in 0..500 {
+            if ui.app.finder.as_ref().map_or(true, |f| !f.running) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            ui.frames(1);
+        }
+        ui.frames(2);
+        let mut v: Vec<String> = ui.app.visible.iter().map(|&i| ui.app.entries[i].name.clone()).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(shown(&mut ui, "urlaub"), ["Urlaub A.TXT"]);
+    assert_eq!(shown(&mut ui, "a.txt"), ["Urlaub A.TXT", "a.txt"]);
+    assert_eq!(shown(&mut ui, "*.txt"), ["Urlaub A.TXT", "a.txt", "b.txt", "c.txt"]);
+    assert!(shown(&mut ui, "gibt es nicht").is_empty());
+    // results survive a refresh, and the folder comes back afterwards
+    ui.app.run(crate::Cmd::Refresh);
+    assert_eq!(shown(&mut ui, "tief"), ["tief", "tiefer"]);
+    assert_eq!(shown(&mut ui, ""), ["Alpha", "Beta", "a.txt", "b.txt", "c.txt"]);
+    // going somewhere else ends the search
+    shown(&mut ui, "urlaub");
+    ui.app.go(crate::Location::Dir(ui.dir.join("Beta")));
+    ui.frames(2);
+    assert_eq!(shown(&mut ui, ""), ["anderes.pdf", "tief"]);
+}
+
+#[test]
+fn search_patterns() {
+    let m = crate::fsops::name_matches;
+    assert!(m("Bild 1.PNG", "bild") && m("Bild 1.PNG", "*.png") && m("Bild 1.PNG", "bild ?.*"));
+    assert!(m("aXbXc", "a*b*c") && m("abc", "***") && m("aab", "*ab"));
+    assert!(!m("Bild 1.png.txt", "*.png") && !m("Bild 10.png", "bild ?.png") && !m("", "?"));
+}
+
+#[test]
+fn typing_in_the_search_field_keeps_every_letter() {
+    let mut ui = Ui::new("typing");
+    ui.app.go(crate::Location::Quick); // the view changes with the first letter
+    ui.frames(2);
+    ui.click(pos2(950.0, 81.0));
+    for c in "explorust".chars() {
+        ui.frame(vec![Event::Text(c.to_string())]);
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        ui.frames(3);
+    }
+    assert_eq!(ui.app.search, "explorust");
+}
